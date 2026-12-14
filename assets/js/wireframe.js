@@ -502,30 +502,33 @@
   const hex = n => "0x" + ((n * 2654435761) >>> 0).toString(16).slice(0, 4).toUpperCase();
   function cycleEvents(town, k) {
     const sec = String(k).padStart(3, "0");
+    const site = `site_${sec}`;
     const ev = [
-      [0.2, `> route.plot(sector_${sec})`],
+      [0.2, `> route.plot -> ${site}`],
       [1.6, `  terrain.scan --lidar ${hex(k)}`],
-      [4.2, `  nav.hold hdg ${(80 + k * 37) % 360} ... stable`],
-      [8.0, `> site.acquire grid ${hex(k + 3)} ... LOCK`],
+      [4.2, `  ticket ${hex(k + 9)} ... assigned`],
+      [8.0, `> ${site}.onsite ... LOCK`],
       [9.6, `  van.hatch.open()`],
-      [11.2, `> targets.mark[6] ... confirmed`],
+      [11.2, `> endpoints.discover ... 6 found`],
       [12.2, `  relay.spinup ... rotors nominal`],
       [13.6, `  relay.dish -> sat AT-${(k % 7) + 1} ... link clear`],
-      [14.4, `  relay.pwr.share -> units[6] ... ok`],
-      [15.0, `  relay.hold alt=05.0`],
-      [16.0, `> relay.nav.sync units[6] ... fix locked`],
-      [T.leaveStart - 2.2, `> manifest 6/6 complete`],
-      [T.leaveStart, `> relay.relocate -> sector_${String(k + 1).padStart(3, "0")}`],
-      [T.leaveEnd, `  link.close ... standby`],
+      [14.4, `  sat.cloud.sync ... ok`],
+      [15.0, `  relay.pwr.share -> units[6] ... ok`],
+      [16.0, `> relay.mesh.up ... 6 nodes`],
+      [T.leaveStart - 3.4, `  ${site}: backup verified ... secured`],
+      [T.leaveStart - 2.2, `> ${site}: 6/6 endpoints healthy`],
+      [T.leaveStart, `> relay.relocate -> site_${String(k + 1).padStart(3, "0")}`],
+      [T.leaveEnd, `  ticket ${hex(k + 9)} ... closed`],
     ];
     town.targets.forEach((_, i) => {
       const u = `unit_${String(i + 1).padStart(2, "0")}`;
+      const ep = `endpoint_${String(i + 1).padStart(2, "0")}`;
       const slot = slotOf(town, i);
       const dep = T.depart(slot), land = dep + T.travel;
       ev.push([T.emerge(i) + 0.4, `  ${u}.tether.attach ... pwr+ctl`]);
-      ev.push([dep, `> ${u}.depart -> T${i + 1}`]);
-      ev.push([dep + T.travel * 0.5, `  ${u}.tether.release @50% ... on battery`]);
-      ev.push([land + T.descend, `  ${u}.drop ... DELIVERED`]);
+      ev.push([dep, `> ${u}.deploy pkg -> ${ep}`]);
+      ev.push([dep + T.travel * 0.5, `  ${u}.tether.release ... on battery`]);
+      ev.push([land + T.descend, `  ${ep} ... installed`]);
       ev.push([land + T.descend + T.fade, `  ${u}.recall ... dark`]);
     });
     return ev.sort((a, b) => a[0] - b[0]);
@@ -685,10 +688,10 @@
     drawHUD(time, k);
     if (lt < T.flyEnd) setStatus("In transit");
     else if (lt < T.markStart) setStatus("Site acquired");
-    else if (lt < T.riseStart) setStatus("Targets marked");
+    else if (lt < T.riseStart) setStatus("Endpoints found");
     else if (lt < T.depart(0)) setStatus("Deploying");
-    else if (landed < 6) setStatus("Delivering " + landed + "/6");
-    else if (lt < T.leaveStart) setStatus("Delivered 6/6");
+    else if (landed < 6) setStatus("Deploying " + landed + "/6");
+    else if (lt < T.leaveStart) setStatus("Deployed 6/6");
     else setStatus("Relocating");
     if (sectorEl) sectorEl.textContent = "Sector " + String(k).padStart(3, "0");
   }
