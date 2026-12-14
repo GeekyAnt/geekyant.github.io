@@ -19,6 +19,7 @@
   const GREEN = "61, 255, 160";
   const CYAN = "0, 229, 255";
   const RED = "255, 70, 70";
+  const DRONE = "228, 255, 250"; // near-white: the "live" objects
 
   // ---------- small math kit ----------
   const add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
@@ -384,8 +385,8 @@
       segTo(add(pos, rotY([sx, -0.12, -0.2], yaw)), a1);
       segTo(add(pos, rotY([sx, -0.12, 0.2], yaw)), a2);
     }
-    stroke(GREEN, alpha, 1.4);
-    tips.forEach((tip, i) => drawRotor(add(tip, [0, 0.06, 0]), 0.4, t * 25 + i, GREEN, alpha * 0.8));
+    stroke(DRONE, alpha, 1.4);
+    tips.forEach((tip, i) => drawRotor(add(tip, [0, 0.06, 0]), 0.4, t * 25 + i, DRONE, alpha * 0.8));
 
     // mast + directional dish aimed at the satellite
     const mastTop = add(pos, [0, 0.62, 0]);
@@ -419,8 +420,8 @@
       segTo(add(pos, rotY([Math.cos(a) * 0.15, 0, Math.sin(a) * 0.15], yaw)), tip);
       tips.push(tip);
     }
-    stroke(GREEN, alpha, 1.2);
-    tips.forEach((tip, i) => drawRotor(tip, 0.15, t * 30 + i, GREEN, alpha * 0.75));
+    stroke(DRONE, alpha, 1.2);
+    tips.forEach((tip, i) => drawRotor(tip, 0.15, t * 30 + i, DRONE, alpha * 0.75));
   }
 
   function drawSatellite(p, t) {
@@ -606,13 +607,13 @@
         if (lt < st.release) {
           ctx.beginPath();
           segTo(rig.tether, add(p, [0, 0.08, 0]));
-          stroke(GREEN, 0.85 * mAlpha * alpha, 1.2);
+          stroke(DRONE, 0.7 * mAlpha * alpha, 1.1);
         } else {
           const u = seg(lt, st.release, st.release + 0.9);
           if (u < 1) {
             ctx.beginPath();
             segTo(rig.tether, lerp3(rig.tether, p, (1 - u) * 0.5));
-            stroke(GREEN, 0.6 * mAlpha * (1 - u), 1);
+            stroke(DRONE, 0.55 * mAlpha * (1 - u), 1);
           }
         }
       }
