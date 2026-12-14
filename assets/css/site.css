@@ -100,6 +100,9 @@ body::after {
 .panel p { line-height: 1.7; margin-bottom: 14px; }
 .panel ul { list-style: none; line-height: 1.9; }
 .panel ul li::before { content: "> "; color: var(--line); }
+.panel ul.detail { line-height: 1.6; }
+.panel ul.detail li { margin-bottom: 10px; padding-left: 1.2em; text-indent: -1.2em; }
+.panel ul.detail strong { color: var(--line); font-weight: 400; }
 
 /* Faint perspective floor grid behind subpages */
 .floor {
