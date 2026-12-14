@@ -264,21 +264,60 @@
     drawEdges(v, e, GREEN, depthAlpha([b.x, 0, b.z]) * 0.75, 1);
   }
 
-  function drawBox(c, lidAngle) {
-    const s = 0.8, h = 1.6;
-    const v = [
-      [-s, 0, -s], [s, 0, -s], [s, 0, s], [-s, 0, s],
-      [-s, h, -s], [s, h, -s], [s, h, s], [-s, h, s],
-      [-s, h * 0.5, -s], [s, h * 0.5, -s],
-    ].map(p => add(c, p));
-    const e = [[0, 1], [1, 2], [2, 3], [3, 0], [4, 5], [5, 6], [6, 7], [7, 4], [0, 4], [1, 5], [2, 6], [3, 7], [8, 9]];
+  // Delivery van parked in the town square. The cargo roof hatch is
+  // hinged on its far edge and folds back to launch the drones.
+  const VAN_YAW = 0.35;
+  const HATCH = { x0: -1.4, x1: 0.3, z: 0.55, y: 1.5 };
+  const vanLaunch = c => add(c, rotY([(HATCH.x0 + HATCH.x1) / 2, 1.3, 0], VAN_YAW));
+  function drawVan(c, lidAngle) {
+    const W2 = 0.62;
+    const P = (x, y, z) => add(c, rotY([x, y, z], VAN_YAW));
+    // side profile (x forward, y up), extruded across z
+    const prof = [[-1.55, 0.35], [1.5, 0.35], [1.5, 0.85], [1.1, 0.97], [0.62, 1.5], [-1.55, 1.5]];
     const a = depthAlpha(c);
-    drawEdges(v, e, GREEN, a, 1.4);
-    // lid hinged along the back top edge, folds back away from the camera
-    const lid = [[-s, -s], [s, -s], [s, s], [-s, s], [-s * 0.6, -s * 0.6], [s * 0.6, -s * 0.6], [s * 0.6, s * 0.6], [-s * 0.6, s * 0.6]]
+    ctx.beginPath();
+    for (const z of [-W2, W2]) {
+      for (let i = 0; i < prof.length; i++) {
+        const [x1, y1] = prof[i], [x2, y2] = prof[(i + 1) % prof.length];
+        segTo(P(x1, y1, z), P(x2, y2, z));
+      }
+    }
+    for (const [x, y] of prof) segTo(P(x, y, -W2), P(x, y, W2));
+    // cab door, side window, cargo door seams, bumper
+    for (const z of [-W2, W2]) {
+      segTo(P(0.55, 0.38, z), P(0.55, 1.47, z));
+      segTo(P(0.62, 0.98, z), P(1.05, 0.98, z));
+      segTo(P(-0.35, 0.38, z), P(-0.35, 1.47, z));
+      segTo(P(-1.55, 0.55, z), P(1.5, 0.55, z));
+    }
+    segTo(P(-1.55, 0.38, 0), P(-1.55, 1.47, 0));
+    stroke(GREEN, a, 1.4);
+    // headlights
+    ctx.beginPath();
+    for (const z of [-0.42, 0.42]) {
+      segTo(P(1.5, 0.66, z - 0.12), P(1.5, 0.66, z + 0.12));
+      segTo(P(1.5, 0.76, z - 0.12), P(1.5, 0.76, z + 0.12));
+    }
+    stroke(CYAN, a * 0.9, 1.2);
+    // wheels
+    const ex = rotY([1, 0, 0], VAN_YAW);
+    ctx.beginPath();
+    for (const x of [-1.0, 0.95]) for (const z of [-W2 - 0.02, W2 + 0.02]) {
+      circlePath(P(x, 0.32, z), 0.3, ex, [0, 1, 0], 14);
+      circlePath(P(x, 0.32, z), 0.12, ex, [0, 1, 0], 8);
+    }
+    stroke(GREEN, a, 1.2);
+    // hatch opening on the roof
+    const { x0, x1, z: hz, y } = HATCH;
+    ctx.beginPath();
+    segTo(P(x0, y, -hz), P(x1, y, -hz)); segTo(P(x1, y, -hz), P(x1, y, hz));
+    segTo(P(x1, y, hz), P(x0, y, hz)); segTo(P(x0, y, hz), P(x0, y, -hz));
+    stroke(GREEN, a * 0.7, 1);
+    // hatch lid, hinged along the far edge (z = +hz)
+    const lid = [[x0, -hz], [x1, -hz], [x1, hz], [x0, hz], [x0 + 0.2, -hz + 0.15], [x1 - 0.2, -hz + 0.15], [x1 - 0.2, hz - 0.15], [x0 + 0.2, hz - 0.15]]
       .map(([x, z]) => {
-        const dz = z - s; // distance from hinge (negative)
-        return add(c, [x, h - dz * Math.sin(lidAngle), s + dz * Math.cos(lidAngle)]);
+        const dz = z - hz;
+        return P(x, y + 0.02 - dz * Math.sin(lidAngle), hz + dz * Math.cos(lidAngle));
       });
     drawEdges(lid, [[0, 1], [1, 2], [2, 3], [3, 0], [4, 5], [5, 6], [6, 7], [7, 4]], CYAN, a, 1.4);
   }
@@ -407,7 +446,7 @@
   function drawTown(town, lt, active) {
     for (const b of town.buildings) drawBuilding(b);
     const lid = active ? 2.05 * ease(seg(lt, T.lidStart, T.lidEnd)) : 2.05;
-    drawBox(town.c, lid);
+    drawVan(town.c, lid);
   }
 
   function render(time) {
@@ -457,12 +496,12 @@
 
     // large drone
     let mPos = null, mAlpha = 0;
-    if (lt >= T.riseStart - 0.3) {
+    if (lt >= T.riseStart) {
       const hover = add(c, [0, 5 + Math.sin(time * 1.3) * 0.12, 0]);
-      mPos = lerp3(add(c, [0, 0.7, 0]), hover, ease(seg(lt, T.riseStart, T.riseEnd)));
+      mPos = lerp3(vanLaunch(c), hover, ease(seg(lt, T.riseStart, T.riseEnd)));
       const go = easeIn(seg(lt, T.leaveStart, T.leaveEnd));
       mPos = lerp3(mPos, leaveDest(c), go);
-      mAlpha = depthAlpha(mPos) * (1 - seg(lt, T.leaveEnd - 1, T.leaveEnd));
+      mAlpha = depthAlpha(mPos) * seg(lt, T.riseStart, T.riseStart + 0.7) * (1 - seg(lt, T.leaveEnd - 1, T.leaveEnd));
     }
     let rig = null;
     if (mPos && mAlpha > 0) {
@@ -490,7 +529,7 @@
       const dep = T.depart(i), land = landAt(i);
       let p;
       if (lt < dep) {
-        p = lerp3(add(c, [0, 0.8, 0]), formation, ease(seg(lt, em, em + 1.8)));
+        p = lerp3(vanLaunch(c), formation, ease(seg(lt, em, em + 1.8)));
       } else if (lt < land) {
         const s = ease(seg(lt, dep, land));
         const hoverPt = add(tgt, [0, 2.2, 0]);
