@@ -3,385 +3,90 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>AirTech AI - IT Support in Annapolis (Dynamic Hex Fades)</title>
-  <link
-    href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600&display=swap"
-    rel="stylesheet"
-  />
+  <title>AirTech AI</title>
+  <meta name="description" content="AirTech AI." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="assets/css/site.css" />
   <style>
-    /* RESET / BASE STYLES */
-    * {
-      margin: 0;
-      padding: 0;
-      box-sizing: border-box;
+    html, body { height: 100%; overflow: hidden; }
+    #scene { position: fixed; inset: 0; z-index: 0; display: block; }
+    .topbar { position: fixed; top: 0; left: 0; right: 0; }
+    .signal {
+      position: fixed;
+      left: 48px;
+      bottom: 44px;
+      z-index: 10;
+      pointer-events: none;
     }
-    html,
-    body {
-      height: 100%;
-      font-family: "Inter", sans-serif;
-      color: #fff;
-      overflow-x: hidden;
-    }
-
-    /* CANVAS BACKGROUND */
-    #bgCanvas {
-      position: fixed; /* fixes canvas in place */
-      top: 0;
-      left: 0;
-      width: 100%;
-      height: 100%;
-      z-index: -1; /* ensures canvas is behind all content */
-      display: block;
-    }
-
-    /* MAIN CONTENT WRAPPER */
-    .content {
-      z-index: 1;
-      position: relative;
-      padding: 20px;
-      max-width: 900px;
-      margin: 0 auto;
-    }
-
-    /* HEADER AREA */
-    .header-section {
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      flex-wrap: wrap; /* so it wraps nicely on small screens */
-      text-align: center;
-      margin-top: 40px;
-      margin-bottom: 40px;
-      gap: 20px;
-    }
-
-    .logo {
-      width: 180px;
-      filter: invert(90%) sepia(10%) saturate(300%) brightness(120%) contrast(100%);
-    }
-
-    .title-container h1 {
-      margin-bottom: 10px;
-      font-size: 2.5rem;
-    }
-
-    .title-container h3 {
+    .signal h1 {
       font-weight: 400;
-      margin-bottom: 10px;
-      font-size: 1.2rem;
+      font-size: clamp(1.3rem, 3vw, 2rem);
+      letter-spacing: 0.4em;
+      color: var(--line);
+      text-shadow: 0 0 12px rgba(61, 255, 160, 0.6);
     }
-
-    /* SHARED SECTION STYLING */
-    .section {
-      background: rgba(255, 255, 255, 0.1);
-      padding: 30px;
-      border-radius: 12px;
-      margin-bottom: 40px;
-      box-shadow: 0px 4px 10px rgba(0, 0, 0, 0.3);
+    .signal p {
+      margin-top: 8px;
+      color: var(--muted);
+      font-size: 0.8rem;
+      letter-spacing: 0.25em;
+      text-transform: uppercase;
     }
-    .section h2 {
-      margin-bottom: 20px;
+    .logbox {
+      position: fixed;
+      right: 64px;
+      bottom: 58px;
+      z-index: 10;
+      width: min(330px, 42vw);
+      padding: 6px 12px 8px;
+      border: 1px solid var(--line-dim);
+      background: rgba(2, 12, 7, 0.6);
+      font-size: 11px;
+      line-height: 1.45;
+      pointer-events: none;
     }
-    .section p {
-      margin-bottom: 15px;
-      line-height: 1.6;
+    .logbox .label { color: var(--line); opacity: 0.6; letter-spacing: 0.2em; }
+    .log {
+      height: 12em;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      justify-content: flex-end;
+      color: var(--muted);
+      white-space: pre;
+      -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 40%);
+      mask-image: linear-gradient(to bottom, transparent 0, #000 40%);
     }
-
-    /* BULLET LISTS */
-    .section ul {
-      list-style-type: none;
-      margin-top: 20px;
-      line-height: 1.8;
-    }
-    .section ul li:before {
-      content: "– ";
-    }
-
-    /* BLOG POSTS */
-    .blog-post {
-      margin-bottom: 20px;
-      text-align: left;
-    }
-    .blog-post h3 {
-      margin-bottom: 10px;
-      font-size: 1.1rem;
-    }
-
-    /* CONTACT LINK STYLES */
-    .contact a,
-    a[href^="mailto"] {
-      color: #00AEEF;
-      text-decoration: none;
-    }
-
-    /* FOOTER */
-    footer {
-      text-align: center;
-      padding: 20px;
-      background: rgba(255, 255, 255, 0.1);
-      box-shadow: 0 -2px 10px rgba(0, 0, 0, 0.3);
-    }
-    footer p {
-      margin: 5px 0;
-    }
+    .log .hi { color: var(--line); }
+    footer.site-foot { position: fixed; bottom: 30px; right: 40px; padding: 0; }
   </style>
 </head>
 <body>
-  <!-- CANVAS FOR BACKGROUND -->
-  <canvas id="bgCanvas"></canvas>
+  <canvas id="scene" aria-hidden="true"></canvas>
 
-  <!-- MAIN PAGE CONTENT -->
-  <div class="content">
-    <!-- HEADER SECTION -->
-    <div class="header-section">
-      <img src="logo.svg" alt="AirTech AI Logo" class="logo" />
-      <div class="title-container">
-        <h1>AirTech AI</h1>
-        <h3>Data and Technology Support</h3>
-        <p>Annapolis Maryland IT support, built around you.</p>
-      </div>
-    </div>
+  <header class="topbar">
+    <a class="brand" href="./"><img src="logo.svg" alt="" />AirTech AI</a>
+    <nav class="nav" aria-label="Main">
+      <a href="about.html">About</a>
+      <a href="services.html">Services</a>
+      <a href="notes.html">Notes</a>
+      <a href="contact.html">Contact</a>
+    </nav>
+  </header>
 
-    <!-- ABOUT SECTION -->
-    <div class="section">
-      <h2>About AirTechAI</h2>
-      <p>
-        AirTechAI provides specialized IT services and strategic consultations for
-        small to medium-sized businesses, focusing on servers, desktops, and networks.
-        Our on-demand approach ensures swift, effective support while collaborating with 
-        clients to build sustainable, long-term technology roadmaps.
-      </p>
-      <p>
-        Drawing on over two decades of experience in diverse global IT and data
-        environments, AirTechAI has served sectors like private aviation, military
-        operations, and multinational corporate networks.
-      </p>
-      <p>
-        Inspired by a personalized, client-first approach, AirTechAI addresses the
-        technology gaps often overlooked by bigger firms.
-        <br /><br />
-        We understand that small businesses deserve enterprise-level expertise,
-        delivered with the agility and dedication necessary to keep them competitive
-        and future-ready.
-      </p>
-    </div>
-
-    <!-- SERVICES SECTION -->
-    <div class="section">
-      <h2>Our Services</h2>
-      <p>
-        At AirTechAI, we tailor solutions to your unique business needs. From user-friendly
-        desktop support to designing robust network architectures, we provide seamless
-        integration and proactive strategies. Our mission is to equip small to medium-sized
-        businesses with the tools they need to stay secure, efficient, and forward-thinking
-        in an evolving digital landscape.
-      </p>
-      <ul>
-        <li>💻 Desktop & Operating System Support (Windows, Mac, Linux)</li>
-        <li>🎓 Customized Technical Training Packages</li>
-        <li>🖥️ Server Management (Windows, Linux)</li>
-        <li>🔐 System Administration (Active Directory, InTune, MS Entra)</li>
-        <li>🎥 AV & Multimedia System Support</li>
-        <li>📷 IP Security Systems (including surveillance)</li>
-        <li>♻ On-site / Off-site Backup Solutions</li>
-        <li>🤖 Local AI LLM Implementations</li>
-        <li>🌐 Multi-site Network Architecture & Design</li>
-        <li>☁️ Cloud Migrations & Hybrid Solutions</li>
-        <li>🔄 On-Prem Integrations & Transitions</li>
-      </ul>
-    </div>
-
-
-    <!-- BLOG / TIPS SECTION -->
-    <div class="section">
-      <h2>Tech Tips & Blog</h2>
-      <div class="blog-post">
-        <h3>💡 Power Cycling: Not Always the First Step</h3>
-        <p>
-          Turning a computer on and off again is a tried-and-true troubleshooting technique.
-          However, it shouldn’t be your first step if you want to prevent recurring issues.
-          Investigate error messages, system logs, or recent software changes before a reboot
-          to uncover the root cause and stop the problem from happening again.
-        </p>
-      </div>
-      <div class="blog-post">
-        <h3>🔒 Security Essentials: Start with Password Managers</h3>
-        <p>
-          Security doesn’t have to be complex, but it does require consistent effort. Begin
-          by using a reputable password manager to avoid reusing the same login credentials
-          across multiple services. This foundational habit helps protect your data and
-          simplifies creating strong, unique passwords for every account.
-        </p>
-      </div>
-    </div>
-
-
-    <!-- CONTACT INFO SECTION -->
-    <div class="section contact">
-      <h2>Contact Us</h2>
-      
-      <p>
-        📧 <a href="mailto:contactus@AirTechAI.com">ContactUS@AirTechAI.com</a>
-      </p>
-      <p>🌐 <a href="https://airtechai.com">AirTechAI.com</a></p>
-    </div>
+  <div class="logbox" aria-hidden="true">
+    <div class="label">ops.log</div>
+    <div class="log" id="log"></div>
   </div>
-  <!-- end .content -->
 
-  <!-- FOOTER -->
-  <footer>
-    <p>© 2026 AirTech AI. All Rights Reserved.</p>
-  </footer>
+  <div class="signal">
+    <h1>AIRTECH</h1>
+    <p><span id="sector">Sector 001</span> &middot; <span id="status">Establishing link</span><span class="blink">_</span></p>
+  </div>
 
-  <!-- JAVASCRIPT FOR STATIC HEX TILING WITH OCCASIONAL FADE/BLINK -->
-  <script>
-    const canvas = document.getElementById("bgCanvas");
-    const ctx = canvas.getContext("2d");
+  <footer class="site-foot">&copy; 2026 AirTech AI</footer>
 
-    // We'll store each hex cell's data in an array.
-    // Each cell: { x, y, side, alpha, blinking, fadeDir }
-    let hexCells = [];
-
-    function initCanvas() {
-      canvas.width = window.innerWidth;
-      canvas.height = window.innerHeight;
-    }
-
-    // Draw a hex with center (cx, cy), side length = cell.side, with alpha
-    // We'll do pointy-top hex orientation.
-    function drawHex(cell) {
-      const { x, y, side, alpha } = cell;
-      ctx.beginPath();
-      for (let i = 0; i < 6; i++) {
-        const angleDeg = 60 * i - 90; // shift so top is pointing up
-        const angleRad = (Math.PI / 180) * angleDeg;
-        const px = x + side * Math.cos(angleRad);
-        const py = y + side * Math.sin(angleRad);
-        if (i === 0) {
-          ctx.moveTo(px, py);
-        } else {
-          ctx.lineTo(px, py);
-        }
-      }
-      ctx.closePath();
-      ctx.lineWidth = 1;
-      // Use the cell's alpha in strokeStyle
-      ctx.strokeStyle = `rgba(255, 255, 255, ${alpha})`;
-      ctx.stroke();
-    }
-
-    // Build the grid of hex cells
-    function buildTessellation() {
-      hexCells = [];
-
-      // side length from center to corner
-      const side = 75; // about 150 across corners
-
-      // Horizontal distance between columns: side * sqrt(3)
-      const horizSpacing = side * Math.sqrt(3);
-      // Vertical distance between rows: side * 1.5
-      const vertSpacing = side * 1.5;
-
-      // Number of columns and rows (slight overdraw)
-      const cols = Math.ceil(canvas.width / horizSpacing) + 1;
-      const rows = Math.ceil(canvas.height / vertSpacing) + 1;
-
-      for (let row = 0; row < rows; row++) {
-        const offsetX = row % 2 ? horizSpacing / 2 : 0;
-        for (let col = 0; col < cols; col++) {
-          const cx = col * horizSpacing + offsetX;
-          const cy = row * vertSpacing;
-          if (
-            cx > -side &&
-            cx < canvas.width + side &&
-            cy > -side &&
-            cy < canvas.height + side
-          ) {
-            // Each cell gets an alpha, initially ~0.1, not blinking
-            // fadeDir = 0 means not currently changing alpha
-            hexCells.push({
-              x: cx,
-              y: cy,
-              side: side,
-              alpha: 0.1 + Math.random() * 0.05, // base transparency around 0.1-0.15
-              blinking: false,
-              fadeDir: 0,
-            });
-          }
-        }
-      }
-    }
-
-    function drawBackground() {
-      ctx.clearRect(0, 0, canvas.width, canvas.height);
-      // background gradient
-      const grad = ctx.createLinearGradient(0, 0, 0, canvas.height);
-      grad.addColorStop(0, "#010101");
-      grad.addColorStop(1, "#000000");
-      ctx.fillStyle = grad;
-      ctx.fillRect(0, 0, canvas.width, canvas.height);
-    }
-
-    // Occasionally pick a random hex to fade in/out
-    // We'll do a small random chance every frame (~1% per second depending on FPS)
-    // We'll keep alpha in [0.05, 0.2].
-
-    function updateHexes() {
-      // Random chance of picking one hex to blink, if it's not already blinking
-      if (Math.random() < 0.01) {
-        const i = Math.floor(Math.random() * hexCells.length);
-        const cell = hexCells[i];
-        if (!cell.blinking) {
-          // Start blinking
-          cell.blinking = true;
-          // If alpha is near the lower bound, fade up; if near upper, fade down
-          cell.fadeDir = cell.alpha < 0.15 ? 1 : -1;
-        }
-      }
-
-      // Update blinking cells
-      for (const cell of hexCells) {
-        if (cell.blinking) {
-          // fade speed ~ 0.01 per frame
-          cell.alpha += 0.01 * cell.fadeDir;
-          // clamp alpha
-          if (cell.alpha > 0.2) {
-            cell.alpha = 0.2;
-            cell.fadeDir = -1; // go back down
-          } else if (cell.alpha < 0.05) {
-            cell.alpha = 0.05;
-            cell.fadeDir = 1; // go back up
-          }
-
-          // If alpha ~ mid range, let's optionally stop?
-          // We'll do a small chance if alpha is in [0.08..0.12].
-          if (cell.alpha >= 0.09 && cell.alpha <= 0.12 && Math.random() < 0.005) {
-            cell.blinking = false;
-            cell.fadeDir = 0;
-          }
-        }
-      }
-    }
-
-    function animate() {
-      requestAnimationFrame(animate);
-      drawBackground();
-      updateHexes();
-      // draw all hexes
-      for (const cell of hexCells) {
-        drawHex(cell);
-      }
-    }
-
-    window.addEventListener("resize", () => {
-      initCanvas();
-      buildTessellation();
-    });
-
-    // Initialize
-    initCanvas();
-    buildTessellation();
-    animate();
-  </script>
+  <script src="assets/js/wireframe.js"></script>
 </body>
 </html>
