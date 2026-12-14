@@ -509,20 +509,22 @@
       [8.0, `> site.acquire grid ${hex(k + 3)} ... LOCK`],
       [9.6, `  van.hatch.open()`],
       [11.2, `> targets.mark[6] ... confirmed`],
-      [12.2, `  carrier.spinup ... rotors nominal`],
-      [13.6, `  uplink.sat(AT-${(k % 7) + 1}) ... handshake ok`],
-      [15.0, `  carrier.hold alt=05.0`],
+      [12.2, `  relay.spinup ... rotors nominal`],
+      [13.6, `  relay.dish -> sat AT-${(k % 7) + 1} ... link clear`],
+      [14.4, `  relay.pwr.share -> units[6] ... ok`],
+      [15.0, `  relay.hold alt=05.0`],
+      [16.0, `> relay.nav.sync units[6] ... fix locked`],
       [T.leaveStart - 2.2, `> manifest 6/6 complete`],
-      [T.leaveStart, `> carrier.relocate -> sector_${String(k + 1).padStart(3, "0")}`],
+      [T.leaveStart, `> relay.relocate -> sector_${String(k + 1).padStart(3, "0")}`],
       [T.leaveEnd, `  link.close ... standby`],
     ];
     town.targets.forEach((_, i) => {
       const u = `unit_${String(i + 1).padStart(2, "0")}`;
       const slot = slotOf(town, i);
       const dep = T.depart(slot), land = dep + T.travel;
-      ev.push([T.emerge(i) + 0.4, `  ${u}.tether.attach`]);
+      ev.push([T.emerge(i) + 0.4, `  ${u}.tether.attach ... pwr+ctl`]);
       ev.push([dep, `> ${u}.depart -> T${i + 1}`]);
-      ev.push([dep + T.travel * 0.5, `  ${u}.tether.release @50%`]);
+      ev.push([dep + T.travel * 0.5, `  ${u}.tether.release @50% ... on battery`]);
       ev.push([land + T.descend, `  ${u}.drop ... DELIVERED`]);
       ev.push([land + T.descend + T.fade, `  ${u}.recall ... dark`]);
     });
