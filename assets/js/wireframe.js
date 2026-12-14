@@ -187,15 +187,18 @@
     markStart: 11.2,
     riseStart: 12.2, riseEnd: 15,
     emerge: i => 12.9 + i * 0.25,
-    depart: i => 16.4 + i * 0.35,
+    depart: slot => (slot === 0 ? 18.2 : 20.6 + slot * 0.45),
     travel: 3.6,
     descend: 1.2,
     fade: 1.8,
-    leaveStart: 26.4, leaveEnd: 31.6,
-    cycle: 33,
+    zoomIn: 2.4, zoomOut: 2.6,
+    closeIn: [10.6, 12.6], closeOut: [16.4, 18.4],
+    leaveStart: 30, leaveEnd: 35.2,
+    cycle: 36.6,
   };
-  const landAt = i => T.depart(i) + T.travel;
-  const goneAt = i => landAt(i) + T.descend + T.fade;
+  // whole animation runs slower than "story time" for a more cinematic pace
+  const SPEED = 0.62;
+  const landAt = slot => T.depart(slot) + T.travel;
 
   const restPos = c => add(c, [0, 10, -25]);
   const restLook = c => add(c, [0, 1.5, 0]);
@@ -449,6 +452,49 @@
     drawVan(town.c, lid);
   }
 
+  // the drone the camera rides along with: the one heading deepest into town
+  function followIndex(town) {
+    let best = 0;
+    town.targets.forEach((t, i) => { if (t[2] > town.targets[best][2]) best = i; });
+    return best;
+  }
+  // departure order: the followed drone leaves first, the rest after it
+  function slotOf(town, i) {
+    const f = followIndex(town);
+    if (i === f) return 0;
+    return i < f ? i + 1 : i;
+  }
+
+  function motherState(c, lt, time) {
+    if (lt < T.riseStart) return null;
+    const hover = add(c, [0, 5 + Math.sin(time * 1.3) * 0.12, 0]);
+    let pos = lerp3(vanLaunch(c), hover, ease(seg(lt, T.riseStart, T.riseEnd)));
+    pos = lerp3(pos, leaveDest(c), easeIn(seg(lt, T.leaveStart, T.leaveEnd)));
+    return pos;
+  }
+
+  function smallState(town, i, lt, mPos) {
+    const c = town.c, tgt = town.targets[i];
+    const em = T.emerge(i);
+    if (!mPos || lt < em) return null;
+    const a = (i / 6) * Math.PI * 2;
+    const ring = [Math.cos(a) * 1.5, -1.4, Math.sin(a) * 1.5];
+    const slot = slotOf(town, i);
+    const dep = T.depart(slot), land = dep + T.travel;
+    const hoverPt = add(tgt, [0, 2.2, 0]);
+    let p;
+    if (lt < dep) {
+      p = lerp3(vanLaunch(c), add(mPos, ring), ease(seg(lt, em, em + 1.8)));
+    } else if (lt < land) {
+      const s = ease(seg(lt, dep, land));
+      p = lerp3(add(add(c, [0, 5, 0]), ring), hoverPt, s);
+      p[1] += Math.sin(Math.PI * s) * 1.3;
+    } else {
+      p = lerp3(hoverPt, add(tgt, [0, 0.12, 0]), ease(seg(lt, land, land + T.descend)));
+    }
+    return { p, dep, land, release: dep + T.travel * 0.5, gone: land + T.descend + T.fade };
+  }
+
   function render(time) {
     const k = Math.floor(time / T.cycle) + 1;
     const lt = time - (k - 1) * T.cycle;
@@ -456,7 +502,10 @@
     const prev = getTown(k - 1);
     const c = town.c, pc = prev.c;
 
-    // camera path
+    const mPos = motherState(c, lt, time);
+    const smalls = town.targets.map((_, i) => smallState(town, i, lt, mPos));
+
+    // overview camera path
     let pos, look;
     if (lt < T.flyEnd) {
       const s = ease(lt / T.flyEnd);
@@ -469,6 +518,36 @@
     } else {
       pos = restPos(c);
       look = lerp3(restLook(c), add(c, [0, 8, 60]), ease(seg(lt, T.leaveStart, T.leaveStart + 3)));
+    }
+
+    // launch close-up: push in on the van as the hatch opens and the drones
+    // climb out, tilting up with the large drone; hands straight to the chase
+    {
+      const w = ease(seg(lt, T.closeIn[0], T.closeIn[1])) * (1 - ease(seg(lt, T.closeOut[0], T.closeOut[1])));
+      if (w > 0) {
+        const lift = mPos ? Math.max(0, mPos[1] - 1.3) : 0;
+        const closePos = add(c, [1.8, 2.4 + lift * 0.3, -7.6]);
+        const closeLook = add(vanLaunch(c), [0, 0.2 + lift * 0.62, 0]);
+        pos = lerp3(pos, closePos, w);
+        look = lerp3(look, closeLook, w);
+      }
+    }
+
+    // chase camera: glide in on one drone as it sets off, ride along while it
+    // is tethered, then pull back out to the overview once the tether lets go
+    const fi = followIndex(town), fs = smalls[fi];
+    if (fs) {
+      const w = ease(seg(lt, fs.dep - T.zoomIn, fs.dep)) * (1 - ease(seg(lt, fs.release, fs.release + T.zoomOut)));
+      if (w > 0) {
+        const a = (fi / 6) * Math.PI * 2;
+        const from = add(add(c, [0, 5, 0]), [Math.cos(a) * 1.5, -1.4, Math.sin(a) * 1.5]);
+        const dir = norm([town.targets[fi][0] - from[0], 0, town.targets[fi][2] - from[2]]);
+        const side = cross([0, 1, 0], dir);
+        const chasePos = add(fs.p, add(add(mul(dir, -2.4), mul(side, 0.8)), [0, 0.85, 0]));
+        const chaseLook = add(fs.p, add(mul(dir, 0.8), [0, -0.1, 0]));
+        pos = lerp3(pos, chasePos, w);
+        look = lerp3(look, chaseLook, w);
+      }
     }
     pos = add(pos, [parallax.x * 1.5, -parallax.y * 0.8, 0]);
     setCamera(pos, look);
@@ -490,68 +569,46 @@
     // targets
     town.targets.forEach((p, i) => {
       const on = seg(lt, T.markStart + i * 0.15, T.markStart + i * 0.15 + 0.4);
-      const off = 1 - seg(lt, landAt(i) + T.descend, goneAt(i));
+      const sl = T.depart(slotOf(town, i)) + T.travel;
+      const off = 1 - seg(lt, sl + T.descend, sl + T.descend + T.fade);
       drawTarget(p, time + i * 0.17, on * off * depthAlpha(p));
     });
 
     // large drone
-    let mPos = null, mAlpha = 0;
-    if (lt >= T.riseStart) {
-      const hover = add(c, [0, 5 + Math.sin(time * 1.3) * 0.12, 0]);
-      mPos = lerp3(vanLaunch(c), hover, ease(seg(lt, T.riseStart, T.riseEnd)));
-      const go = easeIn(seg(lt, T.leaveStart, T.leaveEnd));
-      mPos = lerp3(mPos, leaveDest(c), go);
+    let rig = null, mAlpha = 0;
+    if (mPos) {
       mAlpha = depthAlpha(mPos) * seg(lt, T.riseStart, T.riseStart + 0.7) * (1 - seg(lt, T.leaveEnd - 1, T.leaveEnd));
-    }
-    let rig = null;
-    if (mPos && mAlpha > 0) {
-      rig = drawMother(mPos, time * 0.25, time, mAlpha, sat);
-      // satellite uplink
-      if (lt > T.riseEnd - 1) {
-        ctx.save();
-        ctx.setLineDash([6, 8]);
-        ctx.lineDashOffset = -time * 40;
-        ctx.beginPath();
-        segTo(rig.apex, sat);
-        stroke(CYAN, 0.55 * mAlpha * seg(lt, T.riseEnd - 1, T.riseEnd), 1);
-        ctx.restore();
+      if (mAlpha > 0) {
+        rig = drawMother(mPos, time * 0.25, time, mAlpha, sat);
+        if (lt > T.riseEnd - 1) {
+          ctx.save();
+          ctx.setLineDash([6, 8]);
+          ctx.lineDashOffset = -time * 40;
+          ctx.beginPath();
+          segTo(rig.apex, sat);
+          stroke(CYAN, 0.55 * mAlpha * seg(lt, T.riseEnd - 1, T.riseEnd), 1);
+          ctx.restore();
+        }
       }
     }
 
     // small drones
     let landed = 0;
-    town.targets.forEach((tgt, i) => {
-      if (!mPos) return;
-      const em = T.emerge(i);
-      if (lt < em) return;
-      const a = (i / 6) * Math.PI * 2;
-      const formation = add(mPos, [Math.cos(a) * 1.5, -1.4, Math.sin(a) * 1.5]);
-      const dep = T.depart(i), land = landAt(i);
-      let p;
-      if (lt < dep) {
-        p = lerp3(vanLaunch(c), formation, ease(seg(lt, em, em + 1.8)));
-      } else if (lt < land) {
-        const s = ease(seg(lt, dep, land));
-        const hoverPt = add(tgt, [0, 2.2, 0]);
-        const start = add(add(c, [0, 5, 0]), [Math.cos(a) * 1.5, -1.4, Math.sin(a) * 1.5]);
-        p = lerp3(start, hoverPt, s);
-        p[1] += Math.sin(Math.PI * s) * 1.3;
-      } else {
-        p = lerp3(add(tgt, [0, 2.2, 0]), add(tgt, [0, 0.12, 0]), ease(seg(lt, land, land + T.descend)));
-      }
-      if (lt >= land + T.descend) landed++;
-      const alpha = depthAlpha(p) * (1 - seg(lt, land + T.descend, goneAt(i)));
+    smalls.forEach((st, i) => {
+      if (!st) return;
+      const p = st.p;
+      if (lt >= st.land + T.descend) landed++;
+      const alpha = depthAlpha(p) * (1 - seg(lt, st.land + T.descend, st.gone));
       drawSmall(p, time * 0.4 + i, time, alpha);
 
       // tether: attached until halfway to target, then released and reeled in
       if (rig) {
-        const release = dep + T.travel * 0.5;
-        if (lt < release) {
+        if (lt < st.release) {
           ctx.beginPath();
           segTo(rig.tether, add(p, [0, 0.08, 0]));
           stroke(GREEN, 0.85 * mAlpha * alpha, 1.2);
         } else {
-          const u = seg(lt, release, release + 0.9);
+          const u = seg(lt, st.release, st.release + 0.9);
           if (u < 1) {
             ctx.beginPath();
             segTo(rig.tether, lerp3(rig.tether, p, (1 - u) * 0.5));
@@ -611,7 +668,7 @@
   function frame(now) {
     parallax.x += (parallax.tx - parallax.x) * 0.03;
     parallax.y += (parallax.ty - parallax.y) * 0.03;
-    const time = reduceMotion ? 19 : startOffset + (now - t0) / 1000;
+    const time = reduceMotion ? 24 : startOffset + ((now - t0) / 1000) * SPEED;
     render(time);
     if (!reduceMotion) requestAnimationFrame(frame);
   }
