@@ -33,6 +33,32 @@
       letter-spacing: 0.25em;
       text-transform: uppercase;
     }
+    .logbox {
+      position: fixed;
+      right: 64px;
+      bottom: 58px;
+      z-index: 10;
+      width: min(330px, 42vw);
+      padding: 6px 12px 8px;
+      border: 1px solid var(--line-dim);
+      background: rgba(2, 12, 7, 0.6);
+      font-size: 11px;
+      line-height: 1.45;
+      pointer-events: none;
+    }
+    .logbox .label { color: var(--line); opacity: 0.6; letter-spacing: 0.2em; }
+    .log {
+      height: 12em;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      justify-content: flex-end;
+      color: var(--muted);
+      white-space: pre;
+      -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 40%);
+      mask-image: linear-gradient(to bottom, transparent 0, #000 40%);
+    }
+    .log .hi { color: var(--line); }
     footer.site-foot { position: fixed; bottom: 30px; right: 40px; padding: 0; }
   </style>
 </head>
@@ -48,6 +74,11 @@
       <a href="contact.html">Contact</a>
     </nav>
   </header>
+
+  <div class="logbox" aria-hidden="true">
+    <div class="label">ops.log</div>
+    <div class="log" id="log"></div>
+  </div>
 
   <div class="signal">
     <h1>AIRTECH</h1>

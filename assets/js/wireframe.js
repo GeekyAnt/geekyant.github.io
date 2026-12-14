@@ -496,6 +496,64 @@
     return { p, dep, land, release: dep + T.travel * 0.5, gone: land + T.descend + T.fade };
   }
 
+  // ---------- ops log: movie-style readout of what the drones are doing ----------
+  const logEl = document.getElementById("log");
+  const LOG_MAX = 12;
+  const hex = n => "0x" + ((n * 2654435761) >>> 0).toString(16).slice(0, 4).toUpperCase();
+  function cycleEvents(town, k) {
+    const sec = String(k).padStart(3, "0");
+    const ev = [
+      [0.2, `> route.plot(sector_${sec})`],
+      [1.6, `  terrain.scan --lidar ${hex(k)}`],
+      [4.2, `  nav.hold hdg ${(80 + k * 37) % 360} ... stable`],
+      [8.0, `> site.acquire grid ${hex(k + 3)} ... LOCK`],
+      [9.6, `  van.hatch.open()`],
+      [11.2, `> targets.mark[6] ... confirmed`],
+      [12.2, `  carrier.spinup ... rotors nominal`],
+      [13.6, `  uplink.sat(AT-${(k % 7) + 1}) ... handshake ok`],
+      [15.0, `  carrier.hold alt=05.0`],
+      [T.leaveStart - 2.2, `> manifest 6/6 complete`],
+      [T.leaveStart, `> carrier.relocate -> sector_${String(k + 1).padStart(3, "0")}`],
+      [T.leaveEnd, `  link.close ... standby`],
+    ];
+    town.targets.forEach((_, i) => {
+      const u = `unit_${String(i + 1).padStart(2, "0")}`;
+      const slot = slotOf(town, i);
+      const dep = T.depart(slot), land = dep + T.travel;
+      ev.push([T.emerge(i) + 0.4, `  ${u}.tether.attach`]);
+      ev.push([dep, `> ${u}.depart -> T${i + 1}`]);
+      ev.push([dep + T.travel * 0.5, `  ${u}.tether.release @50%`]);
+      ev.push([land + T.descend, `  ${u}.drop ... DELIVERED`]);
+      ev.push([land + T.descend + T.fade, `  ${u}.recall ... dark`]);
+    });
+    return ev.sort((a, b) => a[0] - b[0]);
+  }
+  let logCycle = -1, logEvents = [], logPrev = null;
+  function logLine(text) {
+    if (!logEl) return;
+    const line = document.createElement("div");
+    if (text.startsWith(">")) line.className = "hi";
+    logEl.appendChild(line);
+    while (logEl.children.length > LOG_MAX) logEl.removeChild(logEl.firstChild);
+    let n = 0;
+    const type = () => {
+      n += 2;
+      line.textContent = text.slice(0, n);
+      if (n < text.length) setTimeout(type, 16);
+    };
+    type();
+  }
+  function updateLog(town, k, lt) {
+    if (k !== logCycle) {
+      logCycle = k;
+      logEvents = cycleEvents(town, k);
+      if (logPrev === null) { logPrev = lt; return; } // first frame: don't replay the past
+      logPrev = -1;
+    }
+    for (const [t, text] of logEvents) if (t > logPrev && t <= lt) logLine(text);
+    logPrev = lt;
+  }
+
   function render(time) {
     const k = Math.floor(time / T.cycle) + 1;
     const lt = time - (k - 1) * T.cycle;
@@ -619,6 +677,8 @@
       }
     });
 
+    updateLog(town, k, lt);
+
     // HUD + status
     drawHUD(time, k);
     if (lt < T.flyEnd) setStatus("In transit");
@@ -652,7 +712,7 @@
     ctx.fillStyle = `rgba(${GREEN}, 0.7)`;
     ctx.textAlign = "right";
     ctx.fillText("ALT " + cam.p[1].toFixed(1).padStart(5, "0"), W - m - 20, H * 0.25 - 10);
-    ctx.fillText("T+" + time.toFixed(2), W - m - 20, H * 0.75 + 20);
+    ctx.fillText("T+" + time.toFixed(2), W - m - 20, H * 0.25 - 26);
     ctx.textAlign = "left";
   }
 
