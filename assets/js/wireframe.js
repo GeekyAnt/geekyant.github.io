@@ -1,12 +1,13 @@
 // AirTech AI homepage: 90s-movie style wireframe drone deployment.
-// Storyboard (one cycle, then repeats town to town):
-//  1. fly over hilly terrain
-//  2. settle on a cube in the middle of an old town, lid folds back
+// Storyboard (one continuous shot, repeating town to town):
+//  1. side close-up of a van driving through a wireframe forest
+//  2. camera pulls back as the van parks in the middle of an old town; roof hatch opens
 //  3. six red target markers pulse in the town
-//  4. a large drone rises (antenna locked on a satellite) with six tethered small drones
+//  4. a relay drone rises (dish locked on a satellite) with six tethered small drones
 //  5. small drones fly to their targets, tethers release halfway
 //  6. each small drone lands and fades away
-//  7. the large drone flies off over the horizon, camera moves on to the next town
+//  7. the van drives on, the relay docks back inside while it moves, and the
+//     camera settles into the same side close-up for the next town
 // Plain canvas 2D with a tiny hand-rolled 3D projection. No libraries.
 (function () {
   "use strict";
@@ -129,11 +130,25 @@
       1.9
     );
   }
+  // the road runs straight from each town centre to the next
+  function segDist(x, z, a, b) {
+    const dx = b[0] - a[0], dz = b[2] - a[2];
+    const t = clamp(((x - a[0]) * dx + (z - a[2]) * dz) / (dx * dx + dz * dz), 0, 1);
+    return Math.hypot(x - (a[0] + dx * t), z - (a[2] + dz * t));
+  }
+  function roadDist(x, z) {
+    const k = Math.floor(z / SPACING);
+    return Math.min(
+      segDist(x, z, townCenter(k - 1), townCenter(k)),
+      segDist(x, z, townCenter(k), townCenter(k + 1)),
+      segDist(x, z, townCenter(k + 1), townCenter(k + 2))
+    );
+  }
   function height(x, z) {
     const k = Math.round(z / SPACING);
     const c = townCenter(k);
     const d = Math.hypot(x - c[0], z - c[2]);
-    return hills(x, z) * smooth(13, 24, d);
+    return hills(x, z) * smooth(13, 24, d) * smooth(3.5, 9, roadDist(x, z));
   }
 
   // towns are generated once per index and cached
@@ -150,6 +165,7 @@
         const lz = gz * step + (r() - 0.5) * 0.5;
         const d = Math.hypot(lx, lz);
         if (d < 3.4 || d > 11.5) continue;
+        if (roadDist(c[0] + lx, c[2] + lz) < 2.3) continue;
         lots.push({ x: lx, z: lz, d, ang: Math.atan2(lz, lx) });
       }
     }
@@ -158,7 +174,11 @@
     for (let s = 0; s < 6; s++) {
       const lo = -Math.PI + (s * Math.PI) / 3;
       const pool = lots.filter(l => !l.target && l.d > 4.5 && l.d < 9 && l.ang >= lo && l.ang < lo + Math.PI / 3);
-      if (!pool.length) continue;
+      if (!pool.length) {
+        const any = lots.filter(l => !l.target && l.d > 4 && l.d < 10.5);
+        if (!any.length) continue;
+        pool.push(any[Math.floor(r() * any.length)]);
+      }
       const pick = pool[Math.floor(r() * pool.length)];
       pick.target = true;
       targets.push([c[0] + pick.x, 0, c[2] + pick.z]);
@@ -182,20 +202,21 @@
 
   // ---------- timeline (seconds within one cycle) ----------
   const T = {
-    flyEnd: 8,
-    settleEnd: 10.5,
-    lidStart: 9.6, lidEnd: 11.2,
-    markStart: 11.2,
-    riseStart: 12.2, riseEnd: 15,
-    emerge: i => 12.9 + i * 0.25,
-    depart: slot => (slot === 0 ? 18.2 : 20.6 + slot * 0.45),
+    arrive: 12,                       // van drives in from the forest and parks
+    lidStart: 11.1, lidEnd: 12.7,
+    markStart: 12.7,
+    riseStart: 13.7, riseEnd: 16.5,
+    emerge: i => 14.4 + i * 0.25,
+    depart: slot => (slot === 0 ? 19.7 : 22.1 + slot * 0.45),
     travel: 3.6,
     descend: 1.2,
     fade: 1.8,
     zoomIn: 2.4, zoomOut: 2.6,
-    closeIn: [10.6, 12.6], closeOut: [16.4, 18.4],
-    leaveStart: 30, leaveEnd: 35.2,
-    cycle: 36.6,
+    closeIn: [12.1, 14.1], closeOut: [17.9, 19.9],
+    exit: 31.5,                       // van pulls out towards the next town
+    dockStart: 32.5, dockEnd: 39,     // relay drops back into the moving van
+    lidClose: [39, 40.2],
+    cycle: 43.5,
   };
   // whole animation runs slower than "story time" for a more cinematic pace
   const SPEED = 0.62;
@@ -203,8 +224,48 @@
 
   const restPos = c => add(c, [0, 10, -25]);
   const restLook = c => add(c, [0, 1.5, 0]);
-  const approachPos = c => add(c, [0, 12.5, -34]);
-  const leaveDest = c => add(c, [0, 10, 85]);
+
+  // where the van is: driving in on the road from the last town, parked in
+  // the square, or driving out towards the next one (speeds match at the seam)
+  function vanAt(k, lt) {
+    let a, b, s;
+    if (lt < T.arrive) {
+      const u = lt / T.arrive;
+      a = townCenter(k - 1); b = townCenter(k); s = 0.5 + 0.5 * (1 - (1 - u) * (1 - u));
+    } else if (lt < T.exit) {
+      a = townCenter(k - 1); b = townCenter(k); s = 1;
+    } else {
+      const u = (lt - T.exit) / (T.cycle - T.exit);
+      a = townCenter(k); b = townCenter(k + 1); s = 0.5 * u * u;
+    }
+    const d = sub(b, a);
+    const len = Math.hypot(d[0], d[2]);
+    let yaw = Math.atan2(-d[2], d[0]);
+    if (lt >= T.exit) {
+      // ease the turn out of the square
+      const pd = sub(townCenter(k), townCenter(k - 1));
+      const yaw0 = Math.atan2(-pd[2], pd[0]);
+      yaw = lerp(yaw0, yaw, ease(seg(lt, T.exit, T.exit + 2.5)));
+    }
+    const p = lerp3(a, b, s);
+    return { p, fwd: [Math.cos(yaw), 0, -Math.sin(yaw)], yaw, spin: -(s * len) / 0.32 };
+  }
+  const parkedVan = k => vanAt(k, T.arrive);
+  // close-up from the side of the van, used at the start and end of a cycle
+  function sideCam(v) {
+    const side = cross([0, 1, 0], v.fwd);
+    return {
+      pos: add(v.p, add(add(mul(side, -4.8), mul(v.fwd, -0.6)), [0, 1.3, 0])),
+      look: add(v.p, add(mul(v.fwd, 1.2), [0, 0.7, 0])),
+    };
+  }
+  function followCam(v) {
+    const side = cross([0, 1, 0], v.fwd);
+    return {
+      pos: add(v.p, add(add(mul(v.fwd, -10), mul(side, -4)), [0, 6, 0])),
+      look: add(v.p, add(mul(v.fwd, 3), [0, 2, 0])),
+    };
+  }
   const satPos = c => add(c, [-14, 15.5, 58]);
 
   // ---------- terrain ----------
@@ -270,12 +331,12 @@
 
   // Delivery van parked in the town square. The cargo roof hatch is
   // hinged on its far edge and folds back to launch the drones.
-  const VAN_YAW = 0.35;
   const HATCH = { x0: -1.4, x1: 0.3, z: 0.55, y: 1.5 };
-  const vanLaunch = c => add(c, rotY([(HATCH.x0 + HATCH.x1) / 2, 1.3, 0], VAN_YAW));
-  function drawVan(c, lidAngle) {
+  const vanLaunch = v => add(v.p, rotY([(HATCH.x0 + HATCH.x1) / 2, 1.3, 0], v.yaw));
+  function drawVan(v, lidAngle) {
     const W2 = 0.62;
-    const P = (x, y, z) => add(c, rotY([x, y, z], VAN_YAW));
+    const c = v.p;
+    const P = (x, y, z) => add(c, rotY([x, y, z], v.yaw));
     // side profile (x forward, y up), extruded across z
     const prof = [[-1.55, 0.35], [1.5, 0.35], [1.5, 0.85], [1.1, 0.97], [0.62, 1.5], [-1.55, 1.5]];
     const a = depthAlpha(c);
@@ -304,11 +365,15 @@
     }
     stroke(CYAN, a * 0.9, 1.2);
     // wheels
-    const ex = rotY([1, 0, 0], VAN_YAW);
+    const ex = rotY([1, 0, 0], v.yaw);
     ctx.beginPath();
     for (const x of [-1.0, 0.95]) for (const z of [-W2 - 0.02, W2 + 0.02]) {
       circlePath(P(x, 0.32, z), 0.3, ex, [0, 1, 0], 14);
       circlePath(P(x, 0.32, z), 0.12, ex, [0, 1, 0], 8);
+      for (const o of [0, Math.PI / 2]) {
+        const cs = Math.cos(v.spin + o) * 0.28, sn = Math.sin(v.spin + o) * 0.28;
+        segTo(P(x + cs, 0.32 + sn, z), P(x - cs, 0.32 - sn, z));
+      }
     }
     stroke(GREEN, a, 1.2);
     // hatch opening on the roof
@@ -447,10 +512,76 @@
     statusEl.textContent = text;
   }
 
-  function drawTown(town, lt, active) {
+  function drawTown(town) {
     for (const b of town.buildings) drawBuilding(b);
-    const lid = active ? 2.05 * ease(seg(lt, T.lidStart, T.lidEnd)) : 2.05;
-    drawVan(town.c, lid);
+  }
+
+  function strokeBuckets(buckets, rgb, maxA) {
+    for (let bi = 1; bi < buckets.length; bi++) {
+      const list = buckets[bi];
+      if (!list.length) continue;
+      ctx.beginPath();
+      for (let q = 0; q < list.length; q += 2) segTo(list[q], list[q + 1]);
+      stroke(rgb, (bi / 8) * maxA, 1);
+    }
+  }
+
+  // road edges and a dashed centre line between towns
+  function drawRoad(k) {
+    const buckets = Array.from({ length: 9 }, () => []);
+    for (let j = k - 1; j <= k + 1; j++) {
+      const a = townCenter(j), b = townCenter(j + 1);
+      const d = sub(b, a), len = Math.hypot(d[0], d[2]);
+      const f = [d[0] / len, 0, d[2] / len], side = [f[2], 0, -f[0]];
+      const n = Math.ceil(len / 3);
+      for (let i = 0; i < n; i++) {
+        const p0 = lerp3(a, b, i / n), p1 = lerp3(a, b, (i + 1) / n);
+        const al = fog(toCam(p0)[2]);
+        if (al <= 0) continue;
+        const bk = buckets[Math.round(al * 8)];
+        for (const o of [-1.15, 1.15]) bk.push(add(p0, mul(side, o)), add(p1, mul(side, o)));
+        if (i % 2 === 0) bk.push(lerp3(p0, p1, 0.2), lerp3(p0, p1, 0.8));
+      }
+    }
+    strokeBuckets(buckets, GREEN, 0.55);
+  }
+
+  // wireframe pine forest on both sides of the road, away from towns
+  function hash2(ix, iz, salt) {
+    let n = Math.imul(ix, 374761393) + Math.imul(iz, 668265263) + Math.imul(salt, 1442695041);
+    n = Math.imul(n ^ (n >>> 13), 1274126177);
+    return ((n ^ (n >>> 16)) >>> 0) / 4294967296;
+  }
+  function drawForest() {
+    const G = 3.2;
+    const cx = Math.floor(cam.p[0] / G), cz = Math.floor(cam.p[2] / G);
+    const buckets = Array.from({ length: 9 }, () => []);
+    for (let iz = cz - 6; iz <= cz + 26; iz++) {
+      for (let ix = cx - 18; ix <= cx + 18; ix++) {
+        if (hash2(ix, iz, 1) < 0.42) continue;
+        const x = (ix + hash2(ix, iz, 2)) * G, z = (iz + hash2(ix, iz, 3)) * G;
+        const rd = roadDist(x, z);
+        if (rd < 3.4 || rd > 24) continue;
+        const tc = townCenter(Math.round(z / SPACING));
+        if (Math.hypot(x - tc[0], z - tc[2]) < 17) continue;
+        const base = [x, height(x, z), z];
+        const al = fog(toCam(base)[2]);
+        if (al <= 0) continue;
+        const h = 1.8 + hash2(ix, iz, 4) * 1.8;
+        const bk = buckets[Math.round(al * 8)];
+        bk.push(base, add(base, [0, h * 0.25, 0]));
+        for (const [y0, r, top] of [[0.22, 0.4, 0.72], [0.5, 0.28, 1]]) {
+          const apex = add(base, [0, h * top, 0]);
+          const ring = [];
+          for (let q = 0; q < 5; q++) {
+            const a = (q / 5) * Math.PI * 2 + ix;
+            ring.push(add(base, [Math.cos(a) * r * h, h * y0, Math.sin(a) * r * h]));
+          }
+          for (let q = 0; q < 5; q++) bk.push(ring[q], ring[(q + 1) % 5], ring[q], apex);
+        }
+      }
+    }
+    strokeBuckets(buckets, GREEN, 0.6);
   }
 
   // the drone the camera rides along with: the one heading deepest into town
@@ -466,15 +597,20 @@
     return i < f ? i + 1 : i;
   }
 
-  function motherState(c, lt, time) {
-    if (lt < T.riseStart) return null;
+  function motherState(k, c, lt, time, van) {
+    if (lt < T.riseStart || lt > T.dockEnd) return null;
     const hover = add(c, [0, 5 + Math.sin(time * 1.3) * 0.12, 0]);
-    let pos = lerp3(vanLaunch(c), hover, ease(seg(lt, T.riseStart, T.riseEnd)));
-    pos = lerp3(pos, leaveDest(c), easeIn(seg(lt, T.leaveStart, T.leaveEnd)));
+    let pos = lerp3(vanLaunch(parkedVan(k)), hover, ease(seg(lt, T.riseStart, T.riseEnd)));
+    if (lt > T.exit) {
+      // follow the departing van, then sink back in through the hatch
+      const drop = ease(seg(lt, T.dockStart, T.dockEnd));
+      const above = add(vanLaunch(van), [0, 3.7 * (1 - drop), 0]);
+      pos = lerp3(pos, above, ease(seg(lt, T.exit, T.dockStart + 1)));
+    }
     return pos;
   }
 
-  function smallState(town, i, lt, mPos) {
+  function smallState(town, i, lt, mPos, park) {
     const c = town.c, tgt = town.targets[i];
     const em = T.emerge(i);
     if (!mPos || lt < em) return null;
@@ -485,7 +621,7 @@
     const hoverPt = add(tgt, [0, 2.2, 0]);
     let p;
     if (lt < dep) {
-      p = lerp3(vanLaunch(c), add(mPos, ring), ease(seg(lt, em, em + 1.8)));
+      p = lerp3(vanLaunch(park), add(mPos, ring), ease(seg(lt, em, em + 1.8)));
     } else if (lt < land) {
       const s = ease(seg(lt, dep, land));
       p = lerp3(add(add(c, [0, 5, 0]), ring), hoverPt, s);
@@ -503,22 +639,26 @@
   function cycleEvents(town, k) {
     const sec = String(k).padStart(3, "0");
     const site = `site_${sec}`;
+    const next = `site_${String(k + 1).padStart(3, "0")}`;
     const ev = [
-      [0.2, `> route.plot -> ${site}`],
-      [1.6, `  terrain.scan --lidar ${hex(k)}`],
+      [0.3, `> van.route -> ${site}`],
+      [1.8, `  terrain.scan --lidar ${hex(k)}`],
       [4.2, `  ticket ${hex(k + 9)} ... assigned`],
-      [8.0, `> ${site}.onsite ... LOCK`],
-      [9.6, `  van.hatch.open()`],
-      [11.2, `> endpoints.discover ... 6 found`],
-      [12.2, `  relay.spinup ... rotors nominal`],
-      [13.6, `  relay.dish -> sat AT-${(k % 7) + 1} ... link clear`],
-      [14.4, `  sat.cloud.sync ... ok`],
-      [15.0, `  relay.pwr.share -> units[6] ... ok`],
-      [16.0, `> relay.mesh.up ... 6 nodes`],
-      [T.leaveStart - 3.4, `  ${site}: backup verified ... secured`],
-      [T.leaveStart - 2.2, `> ${site}: 6/6 endpoints healthy`],
-      [T.leaveStart, `> relay.relocate -> site_${String(k + 1).padStart(3, "0")}`],
-      [T.leaveEnd, `  ticket ${hex(k + 9)} ... closed`],
+      [T.arrive - 0.6, `> ${site}.onsite ... LOCK`],
+      [T.lidStart, `  van.hatch.open()`],
+      [T.markStart, `> endpoints.discover ... 6 found`],
+      [T.riseStart, `  relay.spinup ... rotors nominal`],
+      [T.riseStart + 1.4, `  relay.dish -> sat AT-${(k % 7) + 1} ... link clear`],
+      [T.riseStart + 2.2, `  sat.cloud.sync ... ok`],
+      [T.riseStart + 2.8, `  relay.pwr.share -> units[6] ... ok`],
+      [T.riseStart + 3.8, `> relay.mesh.up ... 6 nodes`],
+      [T.exit - 3.0, `  ${site}: backup verified ... secured`],
+      [T.exit - 1.6, `> ${site}: 6/6 endpoints healthy`],
+      [T.exit, `> van.depart -> ${next}`],
+      [T.dockStart + 3, `  relay.dock ... descending`],
+      [T.dockEnd, `  relay.dock ... secured`],
+      [T.lidClose[1], `  van.hatch.close()`],
+      [T.cycle - 1.5, `  ticket ${hex(k + 9)} ... closed`],
     ];
     town.targets.forEach((_, i) => {
       const u = `unit_${String(i + 1).padStart(2, "0")}`;
@@ -566,22 +706,28 @@
     const prev = getTown(k - 1);
     const c = town.c, pc = prev.c;
 
-    const mPos = motherState(c, lt, time);
-    const smalls = town.targets.map((_, i) => smallState(town, i, lt, mPos));
+    const van = vanAt(k, lt);
+    const park = parkedVan(k);
+    const mPos = motherState(k, c, lt, time, van);
+    const smalls = town.targets.map((_, i) => smallState(town, i, lt, mPos, park));
 
-    // overview camera path
+    // base camera: side close-up of the van in the forest, pulling back to the
+    // town overview as it arrives; on the way out, follow the van and relay,
+    // then settle back into the same side close-up for the next town
     let pos, look;
-    if (lt < T.flyEnd) {
-      const s = ease(lt / T.flyEnd);
-      pos = lerp3(restPos(pc), approachPos(c), s);
-      pos[1] += Math.sin(Math.PI * s) * 3;
-      look = lerp3(add(pc, [0, 8, 60]), restLook(c), ease(seg(lt, 0, T.flyEnd)));
-    } else if (lt < T.settleEnd) {
-      pos = lerp3(approachPos(c), restPos(c), ease(seg(lt, T.flyEnd, T.settleEnd)));
-      look = restLook(c);
-    } else {
-      pos = restPos(c);
-      look = lerp3(restLook(c), add(c, [0, 8, 60]), ease(seg(lt, T.leaveStart, T.leaveStart + 3)));
+    {
+      const sc = sideCam(van);
+      if (lt < T.exit) {
+        const w = ease(seg(lt, 2.5, T.arrive));
+        pos = lerp3(sc.pos, restPos(c), w);
+        look = lerp3(sc.look, restLook(c), w);
+      } else {
+        const fc = followCam(van);
+        const w1 = ease(seg(lt, T.exit, T.exit + 3.5));
+        const w2 = ease(seg(lt, T.dockEnd - 1, T.cycle));
+        pos = lerp3(lerp3(restPos(c), fc.pos, w1), sc.pos, w2);
+        look = lerp3(lerp3(restLook(c), fc.look, w1), sc.look, w2);
+      }
     }
 
     // launch close-up: push in on the van as the hatch opens and the drones
@@ -591,7 +737,7 @@
       if (w > 0) {
         const lift = mPos ? Math.max(0, mPos[1] - 1.3) : 0;
         const closePos = add(c, [1.8, 2.4 + lift * 0.3, -7.6]);
-        const closeLook = add(vanLaunch(c), [0, 0.2 + lift * 0.62, 0]);
+        const closeLook = add(vanLaunch(park), [0, 0.2 + lift * 0.62, 0]);
         pos = lerp3(pos, closePos, w);
         look = lerp3(look, closeLook, w);
       }
@@ -607,7 +753,7 @@
         const from = add(add(c, [0, 5, 0]), [Math.cos(a) * 1.5, -1.4, Math.sin(a) * 1.5]);
         const dir = norm([town.targets[fi][0] - from[0], 0, town.targets[fi][2] - from[2]]);
         const side = cross([0, 1, 0], dir);
-        const chasePos = add(fs.p, add(add(mul(dir, -2.4), mul(side, 0.8)), [0, 0.85, 0]));
+        const chasePos = add(fs.p, add(add(mul(dir, -2.6), mul(side, 1.5)), [0, 0.3, 0]));
         const chaseLook = add(fs.p, add(mul(dir, 0.8), [0, -0.1, 0]));
         pos = lerp3(pos, chasePos, w);
         look = lerp3(look, chaseLook, w);
@@ -624,10 +770,15 @@
     }
 
     drawTerrain();
-    drawTown(prev, lt, false);
-    drawTown(town, lt, true);
+    drawRoad(k);
+    drawForest();
+    drawTown(prev);
+    drawTown(town);
+    if (lt > T.exit) drawTown(getTown(k + 1));
+    const lidOpen = ease(seg(lt, T.lidStart, T.lidEnd)) * (1 - ease(seg(lt, T.lidClose[0], T.lidClose[1])));
+    drawVan(van, 2.05 * lidOpen);
 
-    const sat = lerp3(satPos(pc), satPos(c), ease(seg(lt, 0, T.settleEnd)));
+    const sat = lerp3(satPos(pc), satPos(c), ease(seg(lt, 0, T.arrive)));
     drawSatellite(sat, time);
 
     // targets
@@ -641,7 +792,7 @@
     // large drone
     let rig = null, mAlpha = 0;
     if (mPos) {
-      mAlpha = depthAlpha(mPos) * seg(lt, T.riseStart, T.riseStart + 0.7) * (1 - seg(lt, T.leaveEnd - 1, T.leaveEnd));
+      mAlpha = depthAlpha(mPos) * seg(lt, T.riseStart, T.riseStart + 0.7) * (1 - seg(lt, T.dockEnd - 0.7, T.dockEnd));
       if (mAlpha > 0) {
         rig = drawMother(mPos, time * 0.25, time, mAlpha, sat);
         if (lt > T.riseEnd - 1) {
@@ -686,13 +837,13 @@
 
     // HUD + status
     drawHUD(time, k);
-    if (lt < T.flyEnd) setStatus("In transit");
-    else if (lt < T.markStart) setStatus("Site acquired");
+    if (lt >= T.exit) setStatus("Relocating");
+    else if (lt < T.arrive - 0.6) setStatus("In transit");
+    else if (lt < T.markStart) setStatus("On site");
     else if (lt < T.riseStart) setStatus("Endpoints found");
     else if (lt < T.depart(0)) setStatus("Deploying");
     else if (landed < 6) setStatus("Deploying " + landed + "/6");
-    else if (lt < T.leaveStart) setStatus("Deployed 6/6");
-    else setStatus("Relocating");
+    else setStatus("Deployed 6/6");
     if (sectorEl) sectorEl.textContent = "Sector " + String(k).padStart(3, "0");
   }
 
@@ -734,7 +885,7 @@
   function frame(now) {
     parallax.x += (parallax.tx - parallax.x) * 0.03;
     parallax.y += (parallax.ty - parallax.y) * 0.03;
-    const time = reduceMotion ? 24 : startOffset + ((now - t0) / 1000) * SPEED;
+    const time = reduceMotion ? 25.5 : startOffset + ((now - t0) / 1000) * SPEED;
     render(time);
     if (!reduceMotion) requestAnimationFrame(frame);
   }
